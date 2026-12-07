@@ -17,6 +17,8 @@ export const AppDataSource = new DataSource({
     password: process.env.DB_PASSWORD ?? "password",
     database: process.env.DB_DATABASE ?? "node_llm_demo",
 
+    ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
+
     entities: [Conversation, Message, Memory, User],
 
     migrations: [process.env.NODE_ENV === "production" ? "dist/migrations/*.js" : "src/migrations/*.ts"],

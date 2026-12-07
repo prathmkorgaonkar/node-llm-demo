@@ -1,17 +1,28 @@
+
+import "reflect-metadata";
+import "dotenv/config";
+
 import { AppDataSource } from "./config/data-source.js";
 
-async function testDatebase() {
+async function testNeonConnection(): Promise<void> {
     try {
         await AppDataSource.initialize();
 
-        console.log("PostgreSQL connected successfully!");
-        console.log("Database:", AppDataSource.options.database);
+        console.log("SUCCESS: Neon PostgreSQL connected!");
 
-        await AppDataSource.destroy();
+        const result = await AppDataSource.query(
+            "SELECT current_database() AS database, current_timestamp AS connected_at"
+        );
+
+        console.log("Database details:", result);
+
     } catch (error) {
-        console.error("Database connection failed:", error);
-        process.exitCode = 1;
+        console.error("Neon connection failed:", error);
+    } finally {
+        if (AppDataSource.isInitialized) {
+            await AppDataSource.destroy();
+        }
     }
 }
 
-testDatebase();
+testNeonConnection();
