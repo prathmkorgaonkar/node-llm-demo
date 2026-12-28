@@ -32,10 +32,17 @@ interface DocEntry {
     [key: string]: unknown;
 }
 
+
 function htmlToText(html: string): string {
     return html
-        .replace(/<pre[^>]*>/gi, "\n")
-        .replace(/<\/pre>/gi, "\n")
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+        .replace(/<pre[^>]*>/gi, "\n\n")
+        .replace(/<\/pre>/gi, "\n\n")
+        .replace(/<code[^>]*>/gi, "`")
+        .replace(/<\/code>/gi, "`")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/p>|<\/li>|<\/h[1-6]>/gi, "\n")
         .replace(/<[^>]+>/g, " ")
         .replace(/&nbsp;/g, " ")
         .replace(/&amp;/g, "&")
@@ -43,14 +50,13 @@ function htmlToText(html: string): string {
         .replace(/&gt;/g, ">")
         .replace(/&#39;/g, "'")
         .replace(/&quot;/g, '"')
-        .replace(/\s+/g, " ")
+        .replace(/[ \t]+/g, " ")
+        .replace(/\n\s+/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
         .trim();
 }
 
-function collectEntries(
-    value: unknown,
-    results: DocEntry[] = []
-): DocEntry[] {
+function collectEntries(value: unknown, results: DocEntry[] = []): DocEntry[] {
     if (Array.isArray(value)) {
         for (const item of value) {
             collectEntries(item, results);
@@ -69,13 +75,7 @@ function collectEntries(
     }
 
     for (const [key, child] of Object.entries(entry)) {
-        if (
-            key === "modules" ||
-            key === "methods" ||
-            key === "classes" ||
-            key === "properties" ||
-            key === "functions"
-        ) {
+        if (key === "modules" || key === "methods" || key === "classes" || key === "properties" || key === "functions") {
             collectEntries(child, results);
         }
     }
@@ -83,10 +83,7 @@ function collectEntries(
     return results;
 }
 
-export async function searchNodeDocs(
-    moduleName: string,
-    query: string
-): Promise<string> {
+export async function searchNodeDocs(moduleName: string, query: string): Promise<string> {
     const normalizedModule = moduleName
         .trim()
         .toLowerCase()
@@ -134,15 +131,24 @@ export async function searchNodeDocs(
 
                 const description = htmlToText(entry.desc ?? "");
 
-                const searchableText =
-                    `${title} ${description}`.toLowerCase();
+                const normalizedTitle = title.toLowerCase();
+                const normalizedDescription = description.toLowerCase();
 
-                const score = keywords.reduce(
-                    (total, word) =>
-                        total +
-                        (searchableText.includes(word) ? 1 : 0),
-                    0
-                );
+                const score = keywords.reduce((total, word) => {
+                    if (normalizedTitle === word) {
+                        return total + 10;
+                    }
+
+                    if (normalizedTitle.includes(word)) {
+                        return total + 5;
+                    }
+
+                    if (normalizedDescription.includes(word)) {
+                        return total + 1;
+                    }
+
+                    return total;
+                }, 0);
 
                 return { title, description, score };
             })

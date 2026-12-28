@@ -5,31 +5,25 @@ interface CalculatorInput {
   operation: "add" | "subtract" | "multiply" | "divide";
 }
 
+
 export function calculate(input: unknown): string {
-  if (typeof input !== "object" || input === null) {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
     return "Error: Invalid calculator input.";
   }
 
   const args = input as Record<string, unknown>;
-
   const { a, b, operation } = args;
 
-  if (
-    typeof a !== "number" ||
-    typeof b !== "number" ||
-    !Number.isFinite(a) ||
-    !Number.isFinite(b)
-  ) {
+  if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) {
     return "Error: a and b must be finite numbers.";
   }
 
-  if (
-    operation !== "add" &&
-    operation !== "subtract" &&
-    operation !== "multiply" &&
-    operation !== "divide"
-  ) {
+  if (operation !== "add" && operation !== "subtract" && operation !== "multiply" && operation !== "divide") {
     return "Error: Invalid operation.";
+  }
+
+  if (Number.isInteger(a) && Number.isInteger(b) && operation !== "divide" && (!Number.isSafeInteger(a) || !Number.isSafeInteger(b))) {
+    return "Error: Unsafe integer input. Exact calculation is not guaranteed.";
   }
 
   let result: number;
@@ -57,6 +51,10 @@ export function calculate(input: unknown): string {
 
   if (!Number.isFinite(result)) {
     return "Error: Result is not a finite number.";
+  }
+
+  if (Number.isInteger(result) && !Number.isSafeInteger(result)) {
+    return "Error: Result exceeds JavaScript's safe integer range. Exact precision cannot be guaranteed.";
   }
 
   return String(result);

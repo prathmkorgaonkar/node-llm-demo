@@ -1,4 +1,3 @@
-
 import OpenAI from "openai";
 
 export const toolDefinitions: OpenAI.Chat.Completions.ChatCompletionTool[] = [
@@ -37,14 +36,16 @@ export const toolDefinitions: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     function: {
       name: "analyze_typescript_code",
       description:
-        "Analyze TypeScript syntax and transpilation diagnostics. This tool does not perform full semantic type checking.",
+        "Analyze TypeScript source code using the TypeScript Compiler API. Detect syntax errors and semantic type errors, including invalid assignments, incorrect function arguments, and incompatible types. Return compiler diagnostic codes, messages, line numbers, and column numbers when available.",
       parameters: {
         type: "object",
         properties: {
           code: {
             type: "string",
-            description: "TypeScript source code to analyze.",
-          },
+            minLength: 1,
+            maxLength: 20000,
+            description: "TypeScript source code to analyze. Must contain between 1 and 20,000 characters.",
+          }
         },
         required: ["code"],
         additionalProperties: false,
@@ -85,7 +86,9 @@ export const toolDefinitions: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           },
           query: {
             type: "string",
-            description: "Topic or API to search for.",
+            minLength: 1,
+            maxLength: 500,
+            description: "Topic or API to search for. Must contain between 1 and 500 characters.",
           },
         },
         required: ["moduleName", "query"],

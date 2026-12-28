@@ -1,7 +1,7 @@
-
 import express from "express";
 import OpenAI from "openai";
 import "dotenv/config";
+import cors from "cors";
 
 import { AppDataSource } from "./config/data-source.js";
 import { createChatRouter } from "./routes/chat.routes.js";
@@ -16,6 +16,12 @@ import { rateLimit } from "express-rate-limit";
 const app = express();
 // Security HTTP headers
 app.use(helmet());
+
+app.use(
+    cors({
+        origin: process.env.FRONTEND_URL,
+    })
+);
 
 // Middleware
 app.use(express.json({ limit: "1mb" }));
@@ -54,7 +60,7 @@ if (!apiKey || !model) {
 const llm = new OpenAI({
     apiKey: process.env.OPENROUTER_API_KEY,
     baseURL: "https://openrouter.ai/api/v1",
-    timeout: 30000,
+    timeout: 120000,
     maxRetries: 0,
 });
 

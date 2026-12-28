@@ -1,4 +1,3 @@
-
 import * as ts from "typescript";
 
 export function analyzeTypeScriptCode(code: string): string {
@@ -10,25 +9,53 @@ export function analyzeTypeScriptCode(code: string): string {
         return "Code exceeds the maximum allowed length of 20,000 characters.";
     }
 
-    const result = ts.transpileModule(code, {
-        compilerOptions: {
-            target: ts.ScriptTarget.ES2022,
-            module: ts.ModuleKind.ESNext,
-            strict: true,
-            skipLibCheck: true,
-        },
-        fileName: "input.ts",
-        reportDiagnostics: true,
+    const fileName = ts.sys.resolvePath("input.ts");
+
+    const normalizeFilePath = (value: string): string =>
+        value.replace(/\\/g, "/").toLowerCase();
+
+    const compilerOptions: ts.CompilerOptions = {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        strict: true,
+        skipLibCheck: true,
+        noEmit: true,
+    };
+
+    const host = ts.createCompilerHost(compilerOptions);
+    const originalGetSourceFile = host.getSourceFile.bind(host);
+
+    host.getSourceFile = (requestedFileName, languageVersion, onError, shouldCreateNewSourceFile) => {
+        if (normalizeFilePath(requestedFileName) === normalizeFilePath(fileName)) {
+            return ts.createSourceFile(
+                fileName,
+                code,
+                languageVersion,
+                true
+            );
+        }
+
+        return originalGetSourceFile(
+            requestedFileName,
+            languageVersion,
+            onError,
+            shouldCreateNewSourceFile
+        );
+    };
+
+    const program = ts.createProgram({
+        rootNames: [fileName],
+        options: compilerOptions,
+        host,
     });
 
-    const diagnostics = result.diagnostics ?? [];
+    const diagnostics = ts.getPreEmitDiagnostics(program);
 
     if (diagnostics.length === 0) {
         return [
-            "No TypeScript transpilation diagnostics found.",
-            "The code was successfully transpiled.",
-            "Note: This is not a full TypeScript type check.",
-            "It does not verify external imports or runtime behavior.",
+            "No TypeScript errors found.",
+            "Syntax and semantic type checking completed successfully.",
         ].join("\n");
     }
 
@@ -44,9 +71,8 @@ export function analyzeTypeScriptCode(code: string): string {
                     diagnostic.start
                 );
 
-            return `TS${diagnostic.code} at line ${
-                position.line + 1
-            }, column ${position.character + 1}: ${message}`;
+            return `TS${diagnostic.code} at line ${position.line + 1
+                }, column ${position.character + 1}: ${message}`;
         }
 
         return `TS${diagnostic.code}: ${message}`;
