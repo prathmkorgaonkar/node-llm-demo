@@ -1,3 +1,10 @@
-/dist
-/node_modules
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example

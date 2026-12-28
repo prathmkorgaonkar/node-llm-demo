@@ -1,4 +1,3 @@
-
 import OpenAI from "openai";
 
 import { toolDefinitions } from "../tools/tool-definitions.js";
@@ -75,6 +74,11 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
                 "Your primary responsibility is to identify programming errors and provide accurate, safe, and type-safe solutions.",
                 "When the user provides TypeScript code for analysis, use analyze_typescript_code.",
                 "When the problem involves Node.js built-in APIs, use search_node_docs to verify official documentation.",
+                "Use explain_js_concept for JavaScript language concepts such as Promise, Promise.all, closures, event loop, and async/await.",
+                "Use search_node_docs only for Node.js runtime APIs, built-in modules, and Node.js-specific functionality.",
+                "Do not use search_node_docs for standard JavaScript language features unless the user explicitly asks for Node.js-specific documentation.",
+                "Never call the same tool more than once with equivalent arguments in a single request.",
+                "After receiving a successful tool result, provide the final answer instead of requesting the same information again.",
                 "Use multiple tools when they are relevant to the problem.",
                 "Before executing tools, identify what the user is asking and determine which available tools are necessary.",
                 "Create an internal execution plan before calling tools. Do not expose internal reasoning to the user.",
@@ -136,18 +140,31 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
     let forceFinalAnswer = false;
     let calculatorCalled = false;
     let jsExplanationCalled = false;
+    let typeScriptAnalysisCalled = false;
+    let nodeDocsCalled = false;
+
     // Maximum tool calls allowed per agent request
     const maxToolCalls = 5;
     let toolCallCount = 0;
 
-    // Detect whether the user's request involves arithmetic
+    const requiresTypeScriptAnalysis =
+        /typescript|type error|type-safe|type safety|find errors|analyze.*code|debug.*code|corrected code/i.test(message) &&
+        /function\s+\w+|interface\s+\w+|type\s+\w+|:\s*(string|number|boolean)|as\s+\w+/.test(message);
+
+    // Detect arithmetic requests, excluding TypeScript analysis requests.
     const requiresCalculator =
-        /\b(calculate|compute|multiply|multiplied|divide|divided|addition|subtraction|subtract|times|plus|minus)\b/i.test(message) ||
-        /\d+\s*[+*/-]\s*\d+/.test(message);
+        !requiresTypeScriptAnalysis &&
+        (/\b(calculate|compute|multiply|multiplied|divide|divided|addition|subtraction|subtract|times|plus|minus)\b/i.test(message) ||
+            /\d+\s*[+*/-]\s*\d+/.test(message));
 
     const requiresJsExplanation =
+        !requiresTypeScriptAnalysis &&
         /\b(explain|describe|teach|what is|how does)\b/i.test(message) &&
         /\b(async\/await|promise\.all|event loop|middleware|jwt|typescript)\b/i.test(message);
+
+    const requiresNodeDocs =
+        /\b(node\.js|nodejs|node built-in|node module|node api|fs\.|path\.|http\.|crypto\.|stream\.|buffer\.|events\.|process\.|worker_threads)\b/i.test(message) &&
+        /\b(explain|documentation|docs|how does|how to use|example|usage)\b/i.test(message);
 
     const maxToolRounds = 3;
 
@@ -158,16 +175,30 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
             messages,
             tools: toolDefinitions,
 
-            tool_choice: forceFinalAnswer
-                ? "none" : requiresCalculator && !calculatorCalled
-                    ? {
-                        type: "function",
-                        function: { name: "calculator", },
-                    } : requiresJsExplanation && !jsExplanationCalled
+            tool_choice:
+                forceFinalAnswer || round === maxToolRounds
+                    ? "none"
+                    : requiresCalculator && !calculatorCalled
                         ? {
                             type: "function",
-                            function: { name: "explain_js_concept", },
-                        } : "auto",
+                            function: { name: "calculator" },
+                        }
+                        : requiresJsExplanation && !jsExplanationCalled
+                            ? {
+                                type: "function",
+                                function: { name: "explain_js_concept" },
+                            }
+                            : requiresTypeScriptAnalysis && !typeScriptAnalysisCalled
+                                ? {
+                                    type: "function",
+                                    function: { name: "analyze_typescript_code" },
+                                }
+                                : requiresNodeDocs && !nodeDocsCalled
+                                    ? {
+                                        type: "function",
+                                        function: { name: "search_node_docs" },
+                                    }
+                                    : "auto",
         });
 
         const assistantMessage = completion.choices[0]?.message;
@@ -178,9 +209,13 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
         }
 
         if (!assistantMessage.tool_calls?.length) {
-            const content = assistantMessage.content?.trim();
+            const content = assistantMessage.content?.trim() ?? "";
 
-            reply = content || "I couldn't generate a response. Please try again.";
+            if (/<tool_call>|<arg_key>|<arg_value>/i.test(content)) {
+                reply = "I couldn't generate a proper final response. Please try again.";
+            } else {
+                reply = content || "I couldn't generate a response. Please try again.";
+            }
 
             break;
         }
@@ -261,7 +296,12 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
                 if (toolName === "calculator") {
                     calculatorCalled = true;
                 }
-
+                if (toolName === "analyze_typescript_code") {
+                    typeScriptAnalysisCalled = true;
+                }
+                if (toolName === "search_node_docs") {
+                    nodeDocsCalled = true;
+                }
                 if (toolName === "explain_js_concept") {
                     jsExplanationCalled = true;
                 }
@@ -270,21 +310,18 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
                 let cached = false;
                 let shouldExecute = false;
 
-                if (toolCallCount >= maxToolCalls) {
+                if (toolResultCache.has(cacheKey)) {
+                    result = toolResultCache.get(cacheKey)!;
+                    cached = true;
+                    forceFinalAnswer = true;
+
+                    console.log(`Duplicate tool call detected: ${toolName}`);
+                } else if (toolCallCount >= maxToolCalls) {
                     result = "Error: Maximum tool-call limit reached for this request.";
                     forceFinalAnswer = true;
                 } else {
                     toolCallCount++;
-
-                    if (toolResultCache.has(cacheKey)) {
-                        result = toolResultCache.get(cacheKey)!;
-                        cached = true;
-                        forceFinalAnswer = true;
-
-                        console.log(`Duplicate tool call detected: ${toolName}`);
-                    } else {
-                        shouldExecute = true;
-                    }
+                    shouldExecute = true;
                 }
 
                 prepared.push({
@@ -378,6 +415,12 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
                     calculatorCalled = true;
                 }
 
+                if (toolName === "analyze_typescript_code") {
+                    typeScriptAnalysisCalled = true;
+                }
+                if (toolName === "search_node_docs") {
+                    nodeDocsCalled = true;
+                }
                 if (toolName === "explain_js_concept") {
                     jsExplanationCalled = true;
                 }
@@ -387,27 +430,25 @@ export async function runAgent(llm: OpenAI, message: string, history: AgentHisto
                 let result: string;
                 let cached = false;
 
-                if (toolCallCount >= maxToolCalls) {
+                if (toolResultCache.has(cacheKey)) {
+                    result = toolResultCache.get(cacheKey)!;
+                    cached = true;
+                    forceFinalAnswer = true;
+
+                    console.log(`Duplicate tool call detected: ${toolName}`);
+                } else if (toolCallCount >= maxToolCalls) {
                     result = "Error: Maximum tool-call limit reached for this request.";
                     forceFinalAnswer = true;
                 } else {
                     toolCallCount++;
 
-                    if (toolResultCache.has(cacheKey)) {
-                        result = toolResultCache.get(cacheKey)!;
-                        cached = true;
-                        forceFinalAnswer = true;
+                    result = await executeToolWithTimeout(
+                        toolName,
+                        toolArguments,
+                        conversationId
+                    );
 
-                        console.log(`Duplicate tool call detected: ${toolName}`);
-                    } else {
-                        result = await executeToolWithTimeout(
-                            toolName,
-                            toolArguments,
-                            conversationId
-                        );
-
-                        toolResultCache.set(cacheKey, result);
-                    }
+                    toolResultCache.set(cacheKey, result);
                 }
 
                 toolExecutions.push({

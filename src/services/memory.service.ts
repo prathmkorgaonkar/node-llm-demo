@@ -7,11 +7,15 @@ const memoryRepository = AppDataSource.getRepository(Memory);
 const conversationRepository = AppDataSource.getRepository(Conversation);
 
 // Save a new memory
-export async function saveMemory(conversationId: string, content: string): Promise<Memory> {
+export async function saveMemory(conversationId: string, content: string, source: "manual" | "automatic" = "manual"): Promise<Memory> {
     const cleanedContent = content.trim();
 
     if (!cleanedContent) {
         throw new Error("Memory content cannot be empty.");
+    }
+
+    if (cleanedContent.length > 2000) {
+        throw new Error("Memory content cannot exceed 2000 characters.");
     }
 
     const conversation = await conversationRepository.findOne({
@@ -22,17 +26,14 @@ export async function saveMemory(conversationId: string, content: string): Promi
         throw new Error("Conversation not found.");
     }
 
-    // Normalize content to check for duplicates
     const normalizedContent = cleanedContent
         .replace(/\s+/g, " ")
         .toLowerCase();
 
-    // Retrieve existing memories for this conversation
     const existingMemories = await memoryRepository.find({
-        where: { conversation: { id: conversationId }, },
+        where: { conversation: { id: conversationId } },
     });
 
-    // Check whether this memory already exists
     const duplicate = existingMemories.find(
         (memory) =>
             memory.content
@@ -45,10 +46,21 @@ export async function saveMemory(conversationId: string, content: string): Promi
         return duplicate;
     }
 
-    // Save new memory
+    // Limit memories per conversation.
+    const memoryCount = await memoryRepository.count({
+        where: {
+            conversation: { id: conversationId },
+        },
+    });
+
+    if (memoryCount >= 100) {
+        throw new Error("Memory limit reached for this conversation.");
+    }
+
     const memory = memoryRepository.create({
         content: cleanedContent,
         conversation,
+        source,
     });
 
     return await memoryRepository.save(memory);

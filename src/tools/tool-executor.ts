@@ -1,4 +1,3 @@
-
 import { explainJsConcept } from "./js-concepts.js";
 import { analyzeTypeScriptCode } from "./code-analysis.js";
 import { searchNodeDocs } from "./node-docs.js";
@@ -53,6 +52,10 @@ function parseArguments(argumentsJson: string): Record<string, unknown> | null {
     }
 }
 
+function hasOnlyKeys(args: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
+    return Object.keys(args).every((key) => allowedKeys.includes(key));
+}
+
 // Execute the requested tool
 export async function executeTool(toolName: string, argumentsJson: string, conversationId?: string): Promise<string> {
     const args = parseArguments(argumentsJson);
@@ -65,6 +68,9 @@ export async function executeTool(toolName: string, argumentsJson: string, conve
         switch (toolName) {
             // 1. Explain JavaScript concepts
             case "explain_js_concept": {
+                if (!hasOnlyKeys(args, ["concept"])) {
+                    return "Error: Unexpected tool arguments.";
+                }
                 const concept = args.concept;
 
                 if (typeof concept !== "string" || !allowedConcepts.includes(concept)) {
@@ -76,6 +82,9 @@ export async function executeTool(toolName: string, argumentsJson: string, conve
 
             // 2. Analyze TypeScript code
             case "analyze_typescript_code": {
+                if (!hasOnlyKeys(args, ["code"])) {
+                    return "Error: Unexpected tool arguments.";
+                }
                 const code = args.code;
 
                 if (typeof code !== "string" || !code.trim() || code.length > 20000) {
@@ -87,6 +96,9 @@ export async function executeTool(toolName: string, argumentsJson: string, conve
 
             // 3. Search official Node.js documentation
             case "search_node_docs": {
+                if (!hasOnlyKeys(args, ["moduleName", "query"])) {
+                    return "Error: Unexpected tool arguments.";
+                }
                 const moduleName = args.moduleName;
                 const query = args.query;
 
@@ -103,11 +115,17 @@ export async function executeTool(toolName: string, argumentsJson: string, conve
 
             // 4. Perform calculations
             case "calculator": {
+                if (!hasOnlyKeys(args, ["a", "b", "operation"])) {
+                    return "Error: Unexpected tool arguments.";
+                }
                 return calculate(args);
             }
 
             // 5. Save long-term memory
             case "save_memory": {
+                if (!hasOnlyKeys(args, ["content"])) {
+                    return "Error: Unexpected tool arguments.";
+                }
                 if (!conversationId) {
                     return "Error: Conversation ID is required to save memory.";
                 }

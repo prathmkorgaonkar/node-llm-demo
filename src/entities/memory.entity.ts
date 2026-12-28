@@ -1,13 +1,5 @@
 
-import {
-    Column,
-    CreateDateColumn,
-    Entity,
-    JoinColumn,
-    ManyToOne,
-    PrimaryGeneratedColumn,
-    UpdateDateColumn,
-} from "typeorm";
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 import { Conversation } from "./conversation.entity.js";
 
@@ -18,6 +10,13 @@ export class Memory {
 
     @Column({ type: "text" })
     content!: string;
+
+    @Column({
+        type: "varchar",
+        length: 20,
+        default: "manual",
+    })
+    source!: "manual" | "automatic";
 
     @ManyToOne(() => Conversation, { onDelete: "CASCADE" })
     @JoinColumn({ name: "conversation_id" })
