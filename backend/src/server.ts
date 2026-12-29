@@ -1,3 +1,5 @@
+// CI/CD deployment verification
+
 import express from "express";
 import OpenAI from "openai";
 import "dotenv/config";
